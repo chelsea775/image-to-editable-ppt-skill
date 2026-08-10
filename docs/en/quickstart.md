@@ -24,6 +24,14 @@ For multi-page input:
 $image-to-editable-ppt Convert <path-to-deck.pdf> into an editable PowerPoint presentation.
 ```
 
+For semiconductor packaging, equipment, or process diagrams, ask the agent to use the advanced-packaging profile:
+
+```text
+$image-to-editable-ppt Rebuild this packaging diagram as editable PPT using the advanced-packaging profile.
+```
+
+This profile prefers native PowerPoint geometry, preserves SEMs/photos/real renders as source-preserved images, and uses built-in `image_gen` only for necessary local cleanup. A built-in-tool failure does not switch to an OpenAI API.
+
 In other agents that support explicit skill selection, select `image-to-editable-ppt` using that agent's syntax.
 
 ## First-Use Recommendations

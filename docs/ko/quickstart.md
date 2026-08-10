@@ -24,6 +24,14 @@ $image-to-editable-ppt 이 이미지를 편집 가능한 PPT로 변환해 주세
 $image-to-editable-ppt <path-to-deck.pdf>를 편집 가능한 PPT로 변환해 주세요.
 ```
 
+반도체 패키징, 장비 또는 공정 다이어그램이라면 advanced-packaging 프로필을 사용하도록 요청하세요.
+
+```text
+$image-to-editable-ppt 이 패키징 다이어그램을 advanced-packaging 프로필로 편집 가능한 PPT로 복원해 주세요.
+```
+
+이 프로필은 PowerPoint 기본 기하 도형을 우선 사용하고 SEM/사진/실제 렌더는 원본 보존 이미지로 유지합니다. 내장 `image_gen`은 필요한 국소 보완에만 사용하며, 도구 실패 시 OpenAI API로 전환하지 않습니다.
+
 skill을 명시적으로 선택할 수 있는 다른 agent에서는 해당 문법으로 `image-to-editable-ppt`를 선택하면 됩니다.
 
 ## 첫 사용 권장 사항

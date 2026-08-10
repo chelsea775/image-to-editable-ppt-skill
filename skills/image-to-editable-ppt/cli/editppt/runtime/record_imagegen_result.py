@@ -28,7 +28,7 @@ def main():
         "--backend",
         choices=["builtin-imagegen", "codex-oauth", "openai-compatible-api", "unknown"],
         required=True,
-        help="Actual image backend that produced the selected image.",
+        help="Actual image backend that produced the selected image. Strict builtin-imagegen contracts accept only builtin-imagegen.",
     )
     parser.add_argument(
         "--fallback-reason",

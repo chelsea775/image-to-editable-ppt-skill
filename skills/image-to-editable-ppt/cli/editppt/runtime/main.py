@@ -116,8 +116,11 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         argv.extend(["--job-dir", args.job_dir])
     if args.dpi:
         argv.extend(["--dpi", str(args.dpi)])
-    if args.max_concurrent_pages:
-        argv.extend(["--max-concurrent-pages", str(args.max_concurrent_pages)])
+    max_concurrent_pages = args.max_concurrent_pages
+    if max_concurrent_pages is None and args.profile == "advanced-packaging":
+        max_concurrent_pages = 2
+    if max_concurrent_pages:
+        argv.extend(["--max-concurrent-pages", str(max_concurrent_pages)])
     argv.extend(args.inputs)
     command = [sys.executable, str(RUNTIME_DIR / "prepare_deck_run.py"), *[str(item) for item in argv]]
     prepared = subprocess.run(command, text=True, capture_output=True)
@@ -143,13 +146,14 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     return cmd_backend(
         argparse.Namespace(
             run=str(deck_path.parent),
-            mode=args.image_backend,
+            mode=args.image_backend or ("builtin-imagegen" if args.profile == "advanced-packaging" else "editppt-image-cli"),
             tool_name=None,
             tool_call=None,
             model=None,
             fallback_command=None,
             runtime_home=None,
             input_context_policy=None,
+            profile=args.profile,
         )
     )
 
@@ -158,6 +162,8 @@ def cmd_backend(args: argparse.Namespace) -> int:
     argv = [args.run]
     if args.mode:
         argv.extend(["--backend-id", args.mode])
+    if args.profile:
+        argv.extend(["--profile", args.profile])
     if args.tool_name:
         argv.extend(["--tool-name", args.tool_name])
     if args.tool_call:
@@ -489,6 +495,7 @@ contract. The standalone CLI default is editppt-image-cli.
         epilog="""Examples:
   editppt prepare slide.png
   editppt prepare slide.png --image-backend builtin-imagegen
+  editppt prepare package-diagram.png --profile advanced-packaging
   editppt prepare deck.pdf --max-concurrent-pages 3
   editppt prepare a.png b.png --out-root output/image-to-editable-ppt
 """,
@@ -501,8 +508,14 @@ contract. The standalone CLI default is editppt-image-cli.
     prepare.add_argument(
         "--image-backend",
         choices=["builtin-imagegen", "editppt-image-cli"],
-        default="editppt-image-cli",
-        help="Run-level image backend contract. Defaults to editppt-image-cli; parent agents can select builtin-imagegen.",
+        default=None,
+        help="Run-level image backend contract. Defaults to CLI for general; advanced-packaging selects strict builtin-imagegen.",
+    )
+    prepare.add_argument(
+        "--profile",
+        choices=["general", "advanced-packaging"],
+        default="general",
+        help="Reconstruction profile. advanced-packaging is optimized for technical packaging diagrams.",
     )
     prepare.add_argument("--no-text-hints", action="store_true", help="Skip per-page text hint generation after preparing pages.")
     prepare.set_defaults(func=cmd_prepare)
@@ -551,6 +564,7 @@ Use this when a parent Agent selects image_gen.imagegen or when forcing other ba
         epilog="""Examples:
   editppt run backend <run>
   editppt run backend <run> --mode builtin-imagegen
+  editppt run backend <run> --mode builtin-imagegen --profile advanced-packaging
   editppt run backend <run> --mode openai-compatible-api --model openai/gpt-image-2
 """,
     )
@@ -560,6 +574,11 @@ Use this when a parent Agent selects image_gen.imagegen or when forcing other ba
         choices=["builtin-imagegen", "editppt-image-cli", "openai-compatible-api"],
         default="editppt-image-cli",
         help="Image backend mode. Defaults to the unified editppt image CLI contract.",
+    )
+    backend.add_argument(
+        "--profile",
+        choices=["general", "advanced-packaging"],
+        help="Reconstruction profile. Omit to preserve the run profile.",
     )
     backend.add_argument("--tool-name", metavar="NAME", help="Override the tool name for non-builtin contracts.")
     backend.add_argument("--tool-call", metavar="CALL", help="Override the tool call for non-builtin contracts.")

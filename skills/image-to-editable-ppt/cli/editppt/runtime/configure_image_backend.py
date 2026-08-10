@@ -5,11 +5,12 @@ import json
 from deck_run_state import load_deck, load_jobs, read_json, run_dir_from_target, save_deck, write_json
 
 
-def backend_contract(args):
+def backend_contract(args, profile):
     is_builtin = args.backend_id == "builtin-imagegen"
     requires_api_key = args.backend_id == "openai-compatible-api"
     contract = {
         "backend_id": args.backend_id,
+        "reconstruction_profile": profile,
         "tool_name": args.tool_name,
         "tool_call": args.tool_call,
         "fallback_command": args.fallback_command,
@@ -27,7 +28,7 @@ def backend_contract(args):
         ),
         "handoff_rule": (
             "call image_gen.imagegen serially, then import the selected local output; "
-            "use editppt image generate/edit only when the built-in tool fallback policy applies"
+            "stop the page when the built-in tool fails because this contract has no API fallback"
             if is_builtin
             else "call editppt image generate/edit serially; the CLI selects Codex OAuth first and OpenAI-compatible API fallback second"
         ),
@@ -35,19 +36,15 @@ def backend_contract(args):
     if is_builtin:
         contract.update(
             {
-                "fallback_order": ["codex-oauth", "openai-compatible-api"],
+                "fallback_order": [],
                 "required_parameters": {
                     "generate": ["prompt"],
                     "edit": ["prompt", "referenced_image_paths"],
                 },
                 "fallback_policy": {
-                    "on": [
-                        "tool-unavailable",
-                        "tool-error",
-                        "input-unreadable",
-                        "no-valid-local-output",
-                    ],
+                    "on": [],
                     "missing_optional_parameters": False,
+                    "action": "stop-page",
                 },
             }
         )
@@ -62,6 +59,11 @@ def main():
         default="editppt-image-cli",
         choices=["builtin-imagegen", "editppt-image-cli", "openai-compatible-api"],
     )
+    parser.add_argument(
+        "--profile",
+        choices=["general", "advanced-packaging"],
+        help="Reconstruction profile. Existing run profile is preserved when omitted.",
+    )
     parser.add_argument("--tool-name")
     parser.add_argument("--tool-call")
     parser.add_argument("--model", default="gpt-image-2")
@@ -69,6 +71,12 @@ def main():
     parser.add_argument("--runtime-home", default="~/.editppt")
     parser.add_argument("--input-context-policy")
     args = parser.parse_args()
+
+    run_dir = run_dir_from_target(args.run)
+    deck = load_deck(run_dir)
+    profile = args.profile or deck.get("reconstruction_profile", "general")
+    if profile == "advanced-packaging" and args.backend_id != "builtin-imagegen":
+        parser.error("advanced-packaging requires the strict builtin-imagegen backend")
 
     if args.backend_id == "builtin-imagegen":
         fixed_field_overrides = [
@@ -87,7 +95,7 @@ def main():
             )
         args.tool_name = "image_gen.imagegen"
         args.tool_call = "image_gen.imagegen"
-        args.fallback_command = "editppt image generate/edit"
+        args.fallback_command = None
         args.input_context_policy = (
             "generation needs prompt; for editing inspect every local input with view_image first, then pass "
             "prompt plus absolute local paths in referenced_image_paths"
@@ -102,9 +110,8 @@ def main():
         if args.input_context_policy is None:
             args.input_context_policy = "pass edit targets and strict visual references via editppt image edit --image"
 
-    run_dir = run_dir_from_target(args.run)
-    deck = load_deck(run_dir)
-    contract = backend_contract(args)
+    contract = backend_contract(args, profile)
+    deck["reconstruction_profile"] = profile
     deck["image_backend"] = contract
     save_deck(run_dir, deck)
 
@@ -112,6 +119,7 @@ def main():
     for page in jobs.get("pages", []):
         request_path = run_dir / page["page_request"]
         request = read_json(request_path)
+        request["reconstruction_profile"] = profile
         request["image_backend"] = contract
         write_json(request_path, request)
     print(json.dumps({"image_backend": contract}, ensure_ascii=False, indent=2))

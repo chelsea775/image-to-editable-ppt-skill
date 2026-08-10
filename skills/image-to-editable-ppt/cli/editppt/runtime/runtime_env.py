@@ -180,11 +180,13 @@ def collect_status(check_api=False):
         module: current_python_has_module(module)
         for module in ("fitz", "PIL", "openai", "yaml", "numpy", "requests")
     }
+    required_dependencies = ("fitz", "PIL", "yaml", "numpy", "requests")
+    optional_dependencies = ("openai",)
     api_key = values.get("OPENAI_API_KEY", "")
     api_ready = bool(api_key)
     codex_ready = codex_oauth_ready()
     cli_fallback_ready = codex_ready or api_ready
-    ok = all(dependencies.values()) and (cli_fallback_ready if check_api else True)
+    ok = all(dependencies[module] for module in required_dependencies) and (cli_fallback_ready if check_api else True)
     return {
         "ok": ok,
         "config_home": str(home),
@@ -192,6 +194,8 @@ def collect_status(check_api=False):
         "config_exists": config_path(home).exists(),
         "cli_python": sys.executable,
         "dependencies": dependencies,
+        "required_dependencies": list(required_dependencies),
+        "optional_dependencies": list(optional_dependencies),
         "config_keys": sorted(key for key in ENV_FIELDS if config_values.get(key)),
         "api_fallback": {
             "ready": api_ready,
@@ -290,8 +294,10 @@ def doctor(args):
         )
     for module, module_ok in status["dependencies"].items():
         print(f"python import {module}: {'ok' if module_ok else 'missing'}")
-    if not all(status["dependencies"].values()):
+    if not all(status["dependencies"][module] for module in status["required_dependencies"]):
         print(f"dependency install hint: run {cli_reinstall_hint()}.")
+    if not status["dependencies"].get("openai"):
+        print("optional dependency openai: not installed (only needed for explicit editppt image API fallback)")
     if args.check_api:
         if image_backend["ready"]:
             print("CLI fallback image backend check: configured (network probe not performed by doctor)")
