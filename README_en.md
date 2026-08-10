@@ -76,6 +76,16 @@ It is useful when screenshot-like or image-based slides need to become easier to
 - Decides page by page whether to use the confirmed image backend for visual-layer extraction; when needed, sparse asset sheets group foreground assets, prefer placing icons on one sheet, and keep generous gaps for later splitting.
 - Supports hybrid reconstruction: editable text, simple native shapes, and independent image assets.
 
+## Advanced Packaging Diagram Profile
+
+For semiconductor-package cross-sections, package layers, cubes/cylinders, bump arrays, bond wires, process flows, or packaging-equipment diagrams, use the dedicated profile:
+
+```text
+editppt prepare package-diagram.png --profile advanced-packaging
+```
+
+This profile prefers native PowerPoint shapes for technical geometry and calls the built-in `image_gen` tool only for necessary local cleanup or irreducible image assets. If the built-in tool fails, the page stops; it does not call `editppt image`, Codex OAuth, or an OpenAI API. SEMs, equipment photos, and real 3D renders may remain as explicitly documented source-preserved images, while surrounding text, arrows, and labels stay editable.
+
 ## Use Cases
 
 - Rebuild one or more slide images into a PowerPoint deck whose text and element positions can be adjusted.

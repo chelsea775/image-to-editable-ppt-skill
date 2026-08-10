@@ -4,6 +4,15 @@ Release notes are generated from this file. Keep changelog entries in English.
 
 ## Unreleased
 
+### Features
+
+- Add the `advanced-packaging` reconstruction profile for semiconductor packaging and technical diagrams: native-first cubes, cylinders, layer stacks, bump arrays, bond wires, and equipment structures; explicit source-preserved raster handling for SEMs, photographs, and real renders; and a compact page-worker prompt.
+
+### Improvements
+
+- Make the built-in `image_gen.imagegen` contract strict by default: its fallback order is empty, failures stop the page, and the profile never calls `editppt image` or requires `OPENAI_API_KEY`.
+- Move the OpenAI-compatible SDK to the optional `api-fallback` dependency instead of requiring it for built-in-only reconstruction.
+
 ### Documentation
 
 - Add complete Korean README and English and Korean versions of the Docsify usage documentation, with synchronized language navigation, search, and pagination. (#26)

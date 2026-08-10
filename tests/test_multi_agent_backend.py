@@ -829,11 +829,10 @@ class MultiAgentBackendTest(unittest.TestCase):
                 {"generate": ["prompt"], "edit": ["prompt", "referenced_image_paths"]},
                 backend["required_parameters"],
             )
-            self.assertEqual(["codex-oauth", "openai-compatible-api"], backend["fallback_order"])
-            self.assertEqual(
-                ["tool-unavailable", "tool-error", "input-unreadable", "no-valid-local-output"],
-                backend["fallback_policy"]["on"],
-            )
+            self.assertEqual([], backend["fallback_order"])
+            self.assertEqual([], backend["fallback_policy"]["on"])
+            self.assertEqual("stop-page", backend["fallback_policy"]["action"])
+            self.assertIsNone(backend["fallback_command"])
             self.assertFalse(backend["fallback_policy"]["missing_optional_parameters"])
             self.assertIn("view_image", backend["input_context_policy"])
             self.assertIn("never scan for the newest file", backend["save_path_policy"])

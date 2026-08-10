@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 
@@ -62,8 +63,9 @@ def resolve_prompt_out(run_dir: Path, page_dir: Path, value: str) -> Path:
     return out
 
 
-def page_worker_template() -> str:
-    text = (SKILL_ROOT / "prompts" / "page-worker.md").read_text(encoding="utf-8")
+def page_worker_template(profile: str = "general") -> str:
+    filename = "page-worker-advanced-packaging.md" if profile == "advanced-packaging" else "page-worker.md"
+    text = (SKILL_ROOT / "prompts" / filename).read_text(encoding="utf-8")
     marker = "```text"
     start = text.find(marker)
     if start == -1:
@@ -78,18 +80,23 @@ def page_worker_template() -> str:
 
 def build_prompt(run_dir: Path, page: dict, page_dir: Path) -> str:
     request = read_json(page_dir / "page_request.json")
+    profile = request.get("reconstruction_profile", "general")
     page_id = page.get("page_id")
     source_image = request.get("source_image") or str(page_dir / "source.png")
     replacements = {
-        "{{RUN_DIR}}": str(run_dir),
+        "{{RUN_DIR}}": os.path.normpath(str(run_dir)),
         "{{PAGE_ID}}": str(page_id),
-        "{{PAGE_DIR}}": str(page_dir),
-        "{{SOURCE_IMAGE}}": str(source_image),
-        "{{SKILL_ROOT}}": str(SKILL_ROOT),
+        "{{PAGE_DIR}}": os.path.normpath(str(page_dir)),
+        "{{SOURCE_IMAGE}}": os.path.normpath(str(source_image)),
+        "{{SKILL_ROOT}}": os.path.normpath(str(SKILL_ROOT)),
     }
-    prompt = page_worker_template()
+    prompt = page_worker_template(profile)
     for placeholder, value in replacements.items():
         prompt = prompt.replace(placeholder, value)
+    # Templates use forward slashes for readability; normalize substituted
+    # skill-root references so generated prompts contain native Windows paths.
+    if os.sep != "/":
+        prompt = prompt.replace(f"{SKILL_ROOT}/", f"{SKILL_ROOT}{os.sep}")
     missing = [p for p in replacements if p in prompt]
     if missing:
         raise SystemExit(f"Unfilled placeholders in worker prompt: {missing}")

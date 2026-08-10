@@ -24,6 +24,14 @@ $image-to-editable-ppt 把这张图片转成可编辑 PPT。
 $image-to-editable-ppt 把 <path-to-deck.pdf> 转成可编辑 PPT。
 ```
 
+如果图片是芯片封装、封装设备或工艺示意图，请让 agent 使用先进封装 profile：
+
+```text
+$image-to-editable-ppt 使用 advanced-packaging 模式，把这张封装示意图复现为可编辑 PPT。
+```
+
+该模式优先使用 PPT 原生几何形状，SEM、照片和真实渲染保留为原图图片；内置 `image_gen` 只用于必要的局部清理，失败时不会切换到 OpenAI API。
+
 在其他支持显式选择 skill 的 agent 里，用对应语法选中 `image-to-editable-ppt` 即可。
 
 ## 第一次使用建议

@@ -48,6 +48,10 @@ FOREGROUND_TERMS = {
     "symbol",
     "trend",
     "visual object",
+    "sem",
+    "micrograph",
+    "3d render",
+    "real render",
     "前景",
     "图标",
     "照片",
@@ -56,6 +60,9 @@ FOREGROUND_TERMS = {
     "贴纸",
     "语义",
     "视觉对象",
+    "扫描电镜",
+    "设备照片",
+    "真实渲染",
 }
 NON_FOREGROUND_TERMS = {
     "background",
@@ -101,6 +108,15 @@ FORBIDDEN_FOREGROUND_FALLBACK_TERMS = {
     "裁剪",
     "降级",
 }
+SOURCE_PRESERVED_RASTER_TERMS = {
+    "source-preserving raster",
+    "source-preserved raster",
+    "source preserving raster",
+    "source-preserving",
+    "原图保留",
+    "保真保留",
+    "保留原图",
+}
 
 
 def read_manifest(path):
@@ -142,6 +158,17 @@ def is_foreground_visual_item(item):
     return contains_any(text, FOREGROUND_TERMS)
 
 
+def is_source_preserved_raster(provenance):
+    if not isinstance(provenance, dict):
+        return False
+    if provenance.get("source_type") != "user-approved-rasterization":
+        return False
+    text = compact_text(provenance)
+    return contains_any(text, SOURCE_PRESERVED_RASTER_TERMS) and bool(
+        str(provenance.get("approval_note") or "").strip()
+    )
+
+
 def foreground_asset_contract_violations(manifest):
     violations = []
     provenance_by_path = {
@@ -164,6 +191,14 @@ def foreground_asset_contract_violations(manifest):
             )
         if not is_foreground_visual_item(item):
             continue
+        path = visual_item_path(item)
+        provenance = provenance_by_path.get(path, {}) if path else {}
+        preserved_raster = is_source_preserved_raster(provenance)
+        if preserved_raster:
+            # Real SEMs, photos, and renders are evidence-bearing imagery. A
+            # documented source-preserved raster is safer than an invented
+            # redraw; surrounding annotations remain editable PPT objects.
+            continue
         if not contains_any(text, ASSET_SHEET_TERMS):
             violations.append(
                 {
@@ -171,9 +206,7 @@ def foreground_asset_contract_violations(manifest):
                     "reason": "foreground visual objects must explicitly use source-faithful asset-sheet separation",
                 }
             )
-        path = visual_item_path(item)
         if path:
-            provenance = provenance_by_path.get(path, {})
             source_type = provenance.get("source_type")
             if source_type in {"user-provided", "user-approved-rasterization"}:
                 violations.append(
@@ -191,14 +224,21 @@ def foreground_asset_contract_violations(manifest):
         source_type = entry.get("source_type")
         path = Path(entry.get("path", "")).as_posix()
         field = f"asset_provenance[{index}]"
-        if source_type in {"user-provided", "user-approved-rasterization"} and contains_any(
-            text, FOREGROUND_TERMS | FORBIDDEN_FOREGROUND_FALLBACK_TERMS
-        ):
+        foreground_like = contains_any(text, FOREGROUND_TERMS | FORBIDDEN_FOREGROUND_FALLBACK_TERMS)
+        if source_type == "user-provided" and foreground_like:
             violations.append(
                 {
                     "field": field,
                     "path": path,
                     "reason": "foreground-like raster provenance cannot be direct user-provided/cropped source material",
+                }
+            )
+        elif source_type == "user-approved-rasterization" and foreground_like and not is_source_preserved_raster(entry):
+            violations.append(
+                {
+                    "field": field,
+                    "path": path,
+                    "reason": "approved raster foreground must explicitly document source-preserving raster and an approval_note",
                 }
             )
         if contains_any(text, FORBIDDEN_FOREGROUND_FALLBACK_TERMS):

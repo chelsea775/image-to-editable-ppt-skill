@@ -35,6 +35,7 @@ Key fields:
   "run_id": "job-id",
   "input_type": "image|images|pdf|pptx",
   "max_concurrent_pages": 6,
+  "reconstruction_profile": "general|advanced-packaging",
   "image_backend": {
     "backend_id": "builtin-imagegen",
     "tool_name": "image_gen.imagegen",
@@ -44,16 +45,12 @@ Key fields:
     },
     "input_context_policy": "generate with prompt; before editing, view_image each input, then use prompt plus absolute local referenced_image_paths",
     "save_path_policy": "use only an explicit valid local result/output_hint path, then editppt image import; never scan for a newest file",
-    "fallback_command": "editppt image generate/edit",
-    "fallback_order": ["codex-oauth", "openai-compatible-api"],
+    "fallback_command": null,
+    "fallback_order": [],
     "fallback_policy": {
-      "on": [
-        "tool-unavailable",
-        "tool-error",
-        "input-unreadable",
-        "no-valid-local-output"
-      ],
-      "missing_optional_parameters": false
+      "on": [],
+      "missing_optional_parameters": false,
+      "action": "stop-page"
     }
   },
   "pages": [],
@@ -64,15 +61,16 @@ Key fields:
 
 `image_backend` is written by `editppt prepare` and may be overwritten by `editppt run backend` when needed. Parent-level backend selection policy lives in `SKILL.md` subsection "Image Backend Selection".
 
-For `backend_id: "builtin-imagegen"`, these fields are required and have fixed meanings:
+For `backend_id: "builtin-imagegen"`, these fields are required and have fixed meanings. The default contract is strict and has no API fallback:
 
 - `tool_name`: `image_gen.imagegen`, an agent tool rather than a Python or shell API.
 - `required_parameters`: the complete required argument sets. Generation needs `prompt`; editing needs `prompt` plus absolute local paths in `referenced_image_paths`.
 - `input_context_policy`: requires `view_image` on every edit input before the built-in call; generation has no image input.
 - `save_path_policy`: permits only an explicit valid local result path, including `output_hint`, followed by `editppt image import`; newest-file directory scanning is forbidden.
-- `fallback_command`: the CLI surface used only after the fallback policy matches.
-- `fallback_order`: the CLI's internal order, Codex OAuth before a configured OpenAI-compatible API.
-- `fallback_policy.on`: the only events that permit leaving the built-in tool: it is unavailable/not callable, its call errors, an edit input is unreadable, or it returns no valid local image.
+- `fallback_command`: `null` for the strict contract; no CLI image command may be called.
+- `fallback_order`: an empty list for the strict contract.
+- `fallback_policy.on`: an empty list for the strict contract. Any built-in-tool failure stops the page and must be written to `validation.json`.
+- `fallback_policy.action`: `stop-page` for the strict contract.
 - `fallback_policy.missing_optional_parameters`: always `false`; absent optional controls never authorize fallback.
 
 Other backend metadata may describe model labels, runtime homes, or handoff text, but it does not change this order. Parent-level tool selection and user-interaction policy live in `SKILL.md` subsection "Image Backend Selection"; page reconstructors execute the copied contract above.
@@ -135,7 +133,7 @@ Must not include:
 - `imagegen_required` prediction
 - object-level decisions
 
-If the run uses an image backend, `page_request.json` must contain the same `image_backend` object without weakening or reordering its `fallback_policy` or `fallback_order`.
+If the run uses an image backend, `page_request.json` must contain the same `image_backend` object without weakening or reordering its `fallback_policy` or `fallback_order`. It also carries the run's `reconstruction_profile`.
 
 `slide` and `content_box` are computed automatically by `editppt prepare`. Inputs close to 16:9 use the standard widescreen canvas; other inputs use a custom canvas converted from the source image pixel dimensions. The agent must copy these two fields into the page `manifest.json` and must not compress, stretch, or recalculate the canvas.
 
@@ -269,6 +267,7 @@ Text alignment:
 - `path`: the image path as referenced in `images[]`.
 - `source`: the file the asset was produced from (for separated assets and clean bases this is typically `source.png` or the recorded asset sheet; for formulas the `.tex` file). The referenced file must exist.
 - `source_type`: exactly one of `asset-sheet-separated`, `imagegen`, `latex-rendered-formula`, `user-provided`, `user-approved-rasterization`. No other value passes validation.
+- `user-approved-rasterization` is reserved for a deliberate source-preserved raster such as an SEM, photograph, or real render. Its provenance must include `source-preserving raster` (or the equivalent Chinese phrase), an `approval_note`, and the reason the visual detail should not be redrawn. It cannot be used for a crop, approximation, or full-slide raster with editable text overlaid.
 - `provenance_note`: a non-empty explanation of how the asset was produced.
 
 Validation keyword-scans the free text of `visual_inventory` and `asset_provenance` entries:
