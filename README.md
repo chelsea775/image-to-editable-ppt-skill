@@ -13,24 +13,24 @@
 > [!IMPORTANT]
 > **建议在 Codex 中使用“完全访问权限”执行本 skill。**
 >
-> 本 skill 运行时间较长，并且会自动执行 OCR、图片生成/编辑、文件读写、子 agent 分派和长时间轮询等步骤。“请求批准”模式会频繁打断执行，可能阻塞部分步骤，尤其是在子 agent 环境里。
+> 本 skill 会执行 OCR、文件读写、页面重建和结果校验。先进封装模式对简单几何优先使用 PPT 原生形状，只有确实需要时才调用内置图片工具，因此比通用全量图片重建流程更轻量。
 >
-> “替我审批”模式已知仍可能在 OCR 阶段、ChatGPT 图片生成/编辑阶段或第三方 API 调用阶段拦截请求，要求你手动审批；如果你不在电脑旁，转换流程会停住。
+> 如果配置了百度 OCR Token，skill 会用它校正文字框、字号和字号分组；没有 Token 也可以使用离线文字框检测继续运行。
 >
-> 本 skill 会在转换过程中自动调用百度 PaddleOCR-VL 接口（如果已配置 Token）来校正页面文字框、字体大小和字号分组。图片生成/编辑会优先调用 Codex 内置 `image_gen.imagegen`；只有内置工具不可用、调用报错、编辑输入不可读或没有返回有效本地图片时，才降级到 `editppt image`（Codex OAuth → OpenAI-compatible API）。这些调用是把图片式页面重建成可编辑 PPT 的必要步骤。
+> 先进封装模式只使用 Codex 内置 `image_gen.imagegen` 进行必要的局部图片清理或复杂资产处理，不读取图片服务密钥，也不会自动切换其他图片后端。内置工具失败时直接停止对应页面，避免生成内容改变芯片、封装层或设备结构。
 >
 > ![Codex 完全访问权限设置示意](assets/codex-full-access-permission.png)
 
 > [!WARNING]
-> 目前该skill 采用了多智能体协作复原流程，有着复杂的流程控制，不是轻量转换器。AI 会执行“**重建 → 自我检查 → 页面内修正**”的循环，并可能进行多轮迭代，直到它认为结果足够接近原图。在这个过程中，page worker 可能会对页面做很**多轮尝试**，因此整体上比较费 token。
+> 先进封装模式采用“**结构分类 → 原生形状重建 → 一次预览对比 → 必要时一次定向修正**”的流程。立方体、圆柱体、封装层、焊球阵列、键合线和设备框架不会被无必要地重新生成，从而减少等待时间和 token 消耗，同时保留更高的可编辑性和结构准确性。
 >
-> **推荐 ChatGPT Pro 用户使用；Plus 用户请谨慎使用。**
+> 多页输入仍可能需要 page worker 并发处理；单张封装示意图通常可以直接走单页流程。
 >
-> 复原一个 10 页 PPT 有可能消耗完你的 5 小时额度。单页PPT复原时间可能在10min以上。单页/单图输入可由主 agent 按同一页面重建流程本地执行；多页输入会按并发槽位分派给 page worker 处理。
+> 对你的常见任务，建议优先使用 `advanced-packaging` profile；只有真实照片、SEM 图或复杂 3D 渲染才保留为独立图片资产。
 >
-> **如果没有强烈的可编辑需求，请不要使用这个 skill。**
+> 该模式的目标不是把每个像素都重新生成，而是把能结构化的部分变成可编辑 PPT 对象，同时对不可拆分的真实图像保持原图保真。
 >
-> 更轻量的做法是直接使用 gpt-image-2 的图像编辑能力：把你不满意的那一页 PPT 图片发给它，让它针对性修改，并返回修改后的图片。
+> 如果只需要一张不可编辑的修订图片，可以使用普通图片编辑工具；如果需要导师后续调整文字、层厚、箭头或封装结构，则使用本 skill 的先进封装模式。
 
 > [!TIP]
 > 本 skill 不负责从文章、报告、大纲或想法直接生成全新 PPT。如果你要做的是“生成一份 PPT”，可以使用 [codex-ppt-skill](https://github.com/ningzimu/codex-ppt-skill)。
@@ -68,8 +68,8 @@
 
 - 适用场景广泛，支持多种输入：单张图片、多张图片、多页 PDF、图片版PPT 到可编辑 `.pptx`。
 - 单页/单图输入可由主 agent 本地执行同一页面重建流程；多页输入由主 agent 分派给 page worker/subagent，并按 `max_concurrent_pages` 并行处理。
-- 图片生成和编辑优先使用 Codex 内置 `image_gen.imagegen`；满足明确降级条件时才进入 `editppt image` CLI，由 CLI 依次选择本机 Codex OAuth 和 OpenAI-compatible API。
-- 第三方 API fallback 配置保存在 `~/.editppt/config.yaml`；Windows 下对应 `%USERPROFILE%\.editppt\config.yaml`。
+- 先进封装模式优先用 PPT 原生形状重建可拆分结构，不把简单几何交给图片生成。
+- 先进封装模式只使用 Codex 内置 `image_gen.imagegen` 处理必要的局部清理或复杂图像；失败时停止页面，不切换其他图片后端。
 - 文字大小与位置由测量驱动：prepare 阶段为每页生成文字标注（框坐标 + 字号 + 字号分组），模型按测量值还原文字，同级文字字号自动保持一致。
 - 多张图片按提供顺序生成页面；PDF 和 `.pptx` 保留原页码顺序。
 - `.pptx` 输入的页面备注会复制到输出对应页，备注内容不改动。
@@ -84,7 +84,16 @@
 editppt prepare package-diagram.png --profile advanced-packaging
 ```
 
-该模式会优先用 PPT 原生形状复现几何结构，只在复杂背景局部清理或不可拆分的真实图像资产上调用内置 `image_gen`；内置工具失败时直接停止页面，不调用 `editppt image`、Codex OAuth 或 OpenAI API。SEM、设备照片和真实 3D 渲染可以作为明确记录的原图保真图片保留，周围文字、箭头和标注仍保持可编辑。
+该模式的核心优化是“原生形状优先、真实图像保真、图片工具严格收敛”：
+
+- 立方体用三个自由形状面重建；圆柱体用矩形主体加上下椭圆重建。
+- 芯片、基板和封装层用矩形、透明矩形和线条重建；焊球阵列用重复椭圆；键合线用线条或自由形状。
+- 封装设备的框架、平台、旋钮、管路和标签用矩形、圆形、线条及文本组合。
+- SEM 图、设备照片和真实 3D 渲染不强制拆解，作为明确记录的原图图片保留；周围文字、箭头和标注仍使用可编辑对象。
+- 只有复杂背景被文字遮挡、需要局部清理，或确实不可拆分的复杂资产，才调用 Codex 内置 `image_gen.imagegen`。
+- 内置工具失败时直接停止对应页面，不调用其他图片后端。
+
+推荐流程是：一次 OCR（如已配置 Token）→ 结构分类 → 原生形状重建 → 一次预览对比 → 必要时一次定向修正。
 
 ## 适用场景
 
@@ -97,42 +106,37 @@ editppt prepare package-diagram.png --profile advanced-packaging
 ## 运行要求
 
 - 单页/单图输入不需要创建 page worker，但仍必须走同一页面 prompt、产物和 `editppt run record` 校验流程。多页输入需要 agent 能分派 page worker/subagent；如果不能创建 page worker，应换到支持 page worker 的环境执行。
-- 复杂背景补全、前景图标提取、透明 asset sheet 和局部图片编辑按页面串行执行，并优先使用内置 `image_gen.imagegen`。
-- 内置工具满足降级条件时才进入 CLI fallback；如果本机有 Codex OAuth（`~/.codex/auth.json`），CLI 会直接使用，否则使用 API fallback。
-- API fallback 配置保存在 `~/.editppt/config.yaml`；Windows 下对应 `%USERPROFILE%\.editppt\config.yaml`。
-- 文字大小与位置的校正需要一个第三方 OCR Token（百度 AI Studio，免费），详见下文「文字校正与 OCR Token」；未配置时退化为内置离线检测，文字还原质量会打折扣。
+- 先进封装模式要求使用内置 `image_gen.imagegen`；它只服务于必要的局部清理和复杂图像资产，不作为几何结构的默认绘制方式。
+- 先进封装模式不需要配置图片服务密钥，也不会调用其他图片后端。
+- 百度 OCR Token 是可选项，用于提高中文/英文文字识别、文字框定位和字号分组的准确性；未配置时使用离线检测。
 
-## 图片 Backend 与第三方 API 配置
+## 图片处理策略
 
-完整后端优先级是：Codex 内置 `image_gen.imagegen` → Codex OAuth → OpenAI-compatible API。内置工具由 agent 直接调用，Python/`editppt` CLI 不能调用或探测它；只有内置工具不可用/不可调用、调用报错、编辑输入不可读或没有返回有效本地图片时，才进入 `editppt image` CLI fallback。CLI 内部优先使用本机 Codex OAuth；如果不可用，再读取 `~/.editppt/config.yaml` 或环境变量里的 OpenAI-compatible API 配置。
+先进封装模式采用严格的内置图片工具策略：
 
-内置生图只需要 `prompt`；内置编辑图只需要 `prompt` 和本地绝对路径 `referenced_image_paths`，并且编辑前必须先查看输入图。内置工具没有 `mask`、`model`、`size`、`quality`、`out` 等参数，缺少这些参数绝不触发 fallback。成功后只接收工具明确返回的本地路径（包括 `output_hint`），验证文件有效再导入；不会扫描目录猜测“最新文件”。
+- 新图片只需要描述性 `prompt`；编辑已有图片时必须先查看输入图，再提供 `prompt` 和本地绝对路径 `referenced_image_paths`。
+- 不为内置工具虚构 `mask`、`model`、`size`、`quality` 或 `out` 等参数，也不扫描目录猜测“最新文件”。
+- 只导入工具明确返回且经过文件有效性验证的结果。
+- 内置工具失败时停止页面并报告原因，不调用其他图片后端。
+- 因此，先进封装模式不需要配置图片服务密钥。
 
-CLI fallback 的 `editppt image generate/edit` 参数面保持精简：请求输入只需要 `--prompt` 或 `--prompt-file`，编辑图还需要 `--image`；页面重建时应显式传 `--out`。实用控制只保留 `--model`、`--size`、`--quality`、`--force`、`--dry-run`、`--timeout`，以及编辑图专用的 `--mask`。CLI 不会透传其它 image API 选项。
-
-通常不需要你自己配置。只有这些情况才需要让 AI 帮你配置 API fallback：
-
-- 用户明确要求使用第三方 API 或 OpenAI 兼容中转站。
-- 在 Claude Code、OpenClaw、Hermes Agent 等非 Codex 环境中使用，并且没有可用的 Codex OAuth auth。
-- `editppt image` 报告 Codex OAuth 和 `OPENAI_API_KEY` 都不可用。
-
-如果需要第三方 API fallback，告诉 AI 你要使用的服务、base URL、模型名和 API key 即可。AI 会在执行过程中完成环境检查和配置写入，把凭据保存在用户级配置 `~/.editppt/config.yaml`（Windows 下为 `%USERPROFILE%\.editppt\config.yaml`），并在输出里遮蔽敏感值。不要把 API key 写进项目目录、run 目录或 skill 目录。
+几何对象始终优先由 PPT 原生对象完成，避免图片生成改变芯片、封装层、设备结构和尺寸关系。
 
 ## 文字校正与 OCR Token（推荐）
 
-本 skill 通过第三方 OCR 服务（PaddleOCR-VL）来**校正文字的大小和位置**：转换开始时会把整个输入作为一个批量任务提交识别，为每页生成文字标注（精确的框坐标、按源图墨水实测的字号、同级字号分组和识别出的文字内容），AI 在重建时以这些测量值为准，文字不再依赖目测。
+本 skill 可通过百度 PaddleOCR-VL **校正文字的大小和位置**：转换开始时批量识别输入，为每页生成文字框、字号、字号分组和文字内容，AI 在重建时以这些测量值为准。它只负责文字识别和定位，不负责生成图片。
 
-**你只需要做一个动作——申请 Token**：到百度 AI Studio 申请 Access Token：<https://aistudio.baidu.com/account/accessToken>。**对个人使用来说，目前免费额度完全够用，可以放心申请，无额外费用。**
+Token 是可选的。需要更准确的中英文识别时，到百度 AI Studio 申请 Access Token：<https://aistudio.baidu.com/account/accessToken>。具体额度和服务条款以申请页面当前显示为准。
 
-不需要手动执行任何命令：本 skill 依赖的 `editppt` 命令行工具是 **AI 在执行 skill 的过程中自动安装的**，配置也由 AI 代劳。首次使用时如果还没配置 Token，AI 会主动询问你一次——把申请到的 Token 发给它即可，AI 会帮你写入用户级配置（与图片 API 凭据同一个文件，遮蔽存储），一次配置长期生效，之后不再提示。
+配置 Token 后，使用 `editppt config --paddle-ocr-token <token>` 保存到用户级配置；不要把 Token 写进项目目录、README、提交记录或聊天内容。没有 Token 也能运行，但文字识别和定位精度可能下降。
 
-不提供 Token 也能运行：skill 会退化为内置的离线检测器（纯几何测量——知道文字在哪、多大，但不识别内容），文字还原质量会有折扣。
+百度 OCR 不参与几何重建，也不替代 PPT 原生形状策略。
 
 ## 已知问题
 
 - 其他 agent 需要支持 skill 加载、文件读写和 CLI 执行；多页任务还需要 page worker/subagent 分派机制。
-- 内置图片工具依赖当前 agent runtime 是否提供 `image_gen.imagegen`；Codex OAuth 路径依赖本机 Codex auth 和订阅侧图片额度；API fallback 依赖所选 OpenAI-compatible 服务的图片生成/编辑能力。
-- 本 skill有着相对复杂的流程控制，Token花费比较高。将一个图片PPT转换成可编辑PPT的成本，**可能是生成图片PPT成本的2-3倍**。
+- 先进封装模式依赖当前 agent runtime 提供 `image_gen.imagegen`；该工具不可用或失败时，相关页面会停止，不会切换其他图片后端，也不会用近似图形替代。
+- 先进封装模式通过原生形状优先、一次预览对比和最多一次定向修正降低时间与 token 消耗；复杂照片、SEM 图和真实渲染仍可能需要人工确认。
 - 受限于模型基础理解能力和对 skill 的遵循能力，**不保证 gpt-5.5 以下模型的使用效果**。
 - 部分图片元素和文字位置可能会有轻微偏移，**不能保证 100% 复刻原始页面**。
 
@@ -142,7 +146,7 @@ CLI fallback 的 `editppt image generate/edit` 参数面保持精简：请求输
 安装 image-to-editable-ppt 这个 skill，地址是 https://github.com/ningzimu/image-to-editable-ppt-skill
 ```
 
-安装 skill 后，正常转换、图片 API fallback 和 OCR Token 配置都由 AI 在执行过程中检查和处理；你只需要在 AI 询问时提供第三方 API 信息或 OCR Token。
+安装 skill 后，先进封装模式默认使用原生 PPT 形状和内置 `image_gen.imagegen`；不需要配置图片服务密钥。你可以按需配置百度 OCR Token 来提高文字识别质量。
 
 ## 更新
 
@@ -163,7 +167,7 @@ $image-to-editable-ppt 把 <path-to-image-based.pptx> 转成可编辑 PPT。
 
 skill 通常会完成这些步骤：
 
-1. 创建独立任务目录，把输入归一化为 `pages/page_NNN/source.png`，并写入默认 `editppt image` backend。
+1. 创建独立任务目录，把输入归一化为 `pages/page_NNN/source.png`；使用 `advanced-packaging` profile 时写入严格的内置图片工具配置。
 2. 如果只有 1 页，主 agent 先用 `editppt run dispatch --local` 认领页面，再按同一页面 prompt 本地重建；如果有多页，则按 `max_concurrent_pages` 分批分派给 page worker 重建。
 3. 页面重建者（主 agent 本地模式或 page worker）负责自己的页面目录，完成页面重建、自检和 page-local 修正。
 4. 每页创建 manifest，重建可编辑文本、简单形状和图片资产。
@@ -217,7 +221,7 @@ output/image-to-editable-ppt/{job-id}/        # 单次转换任务目录
 
 - 这个 skill 面向输入页面的可编辑重建，不是从零生成整套 PPT 内容。
 - 单页/单图输入可由主 agent 本地重建；多页输入通过 page worker/subagent 并行重建。
-- 复杂视觉资产需要可用的内置图片工具或 CLI fallback；如果两者都无法生成合规资产，对应页面会校验失败，不会用近似图形替代。
+- 复杂视觉资产在先进封装模式下需要可用的内置图片工具；如果工具不可用，对应页面会校验失败，不会切换其他图片后端，也不会用近似图形替代。
 - 对照片、插画、纹理、手绘装饰等复杂视觉元素，通常只能作为独立图片资产移动，不能保证内部对象可编辑。
 - 对表格、图表、流程图等结构化区域，会优先保留可编辑语义，但低置信度时应保留为资产并在验证报告里说明。
 - 视觉相似不等于可编辑。最终判断应同时看 PPTX 结构、文本覆盖、资产来源和预览/diff。
